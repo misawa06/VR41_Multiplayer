@@ -8,8 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Slingshot_Base
-  m_Shader: {fileID: -6465566751694194690, guid: 174810bd09607ea4eb2dec60fc500a92,
-    type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 174810bd09607ea4eb2dec60fc500a92, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
