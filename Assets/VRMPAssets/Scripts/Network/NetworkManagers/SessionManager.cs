@@ -173,9 +173,14 @@ namespace XRMultiplayer
                         {
                             if (session.AvailableSlots > 0)
                             {
-                                await JoinLobby(session);
-                                createOwn = false;
-                                break;
+                                ISession joinedSession = await JoinLobby(session);
+                                if (joinedSession != null)
+                                {
+                                    createOwn = false;
+                                    break;
+                                }
+
+                                Utils.LogWarning($"{k_DebugPrepend}Quick Join対象のセッションに参加できませんでした。次の候補を確認します。");
                             }
                             else
                             {
@@ -360,18 +365,24 @@ namespace XRMultiplayer
 
         public async Task LeaveSession()
         {
-            if (m_CurrentSession != null)
+            ISession sessionToLeave = m_CurrentSession;
+            m_CurrentSession = null;
+
+            if (sessionToLeave != null)
             {
-                m_CurrentSession.SessionPropertiesChanged -= OnSessionPropertiesChanged;
+                sessionToLeave.SessionPropertiesChanged -= OnSessionPropertiesChanged;
                 try
                 {
-                    await m_CurrentSession.LeaveAsync();
+                    await sessionToLeave.LeaveAsync();
                 }
                 catch (System.ObjectDisposedException)
                 {
                     // Session services may already be disposed when stopping play mode — safe to ignore.
                 }
-                m_CurrentSession = null;
+                catch (System.Exception exception)
+                {
+                    Utils.LogWarning($"{k_DebugPrepend}Session退出時にエラーが発生しました。次回接続のためSession参照を破棄します。 {exception.Message}");
+                }
             }
             else
             {

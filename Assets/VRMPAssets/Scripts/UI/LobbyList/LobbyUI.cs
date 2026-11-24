@@ -114,6 +114,7 @@ namespace XRMultiplayer
 
         private void OnDisable()
         {
+            XRINetworkGameManager.Connected.Unsubscribe(OnConnected);
             SessionManager.status.Unsubscribe(ConnectedUpdated);
             if (XRINetworkGameManager.Instance != null)
             {
@@ -125,7 +126,7 @@ namespace XRMultiplayer
 
         public void CreateLobby()
         {
-            XRINetworkGameManager.Connected.Subscribe(OnConnected);
+            SubscribeToConnectionStatus();
             if (string.IsNullOrEmpty(m_RoomNameText.text) || m_RoomNameText.text == "<Room Name>")
             {
                 m_RoomNameText.text = $"{XRINetworkGameManager.LocalPlayerName.Value}'s Room";
@@ -160,7 +161,7 @@ namespace XRMultiplayer
         public void EnterRoomCode(string roomCode)
         {
             ToggleConnectionSubPanel(ConnectionSubPanel.ConnectionPanel);
-            XRINetworkGameManager.Connected.Subscribe(OnConnected);
+            SubscribeToConnectionStatus();
             XRINetworkGameManager.Instance.JoinLobbyByCode(roomCode.ToUpper());
             m_ConnectionSuccessText.text = $"Joining Room: {roomCode.ToUpper()}";
         }
@@ -168,16 +169,22 @@ namespace XRMultiplayer
         public void JoinLobby(ISessionInfo Session)
         {
             ToggleConnectionSubPanel(ConnectionSubPanel.ConnectionPanel);
-            XRINetworkGameManager.Connected.Subscribe(OnConnected);
+            SubscribeToConnectionStatus();
             XRINetworkGameManager.Instance.JoinLobbySpecific(Session);
             m_ConnectionSuccessText.text = $"Joining {Session.Name}";
         }
 
         public void QuickJoinLobby()
         {
-            XRINetworkGameManager.Connected.Subscribe(OnConnected);
+            SubscribeToConnectionStatus();
             XRINetworkGameManager.Instance.QuickJoinLobby();
             m_ConnectionSuccessText.text = "Joining Random";
+        }
+
+        void SubscribeToConnectionStatus()
+        {
+            XRINetworkGameManager.Connected.Unsubscribe(OnConnected);
+            XRINetworkGameManager.Connected.Subscribe(OnConnected);
         }
 
         public void SetVoiceChatAudidibleDistance(int audibleDistance)
@@ -216,9 +223,13 @@ namespace XRMultiplayer
 
         public void ToggleConnectionSubPanel(int panelId)
         {
+            if (this == null || m_ConnectionSubPanels == null)
+                return;
+
             for (int i = 0; i < m_ConnectionSubPanels.Length; i++)
             {
-                m_ConnectionSubPanels[i].SetActive(i == panelId);
+                if (m_ConnectionSubPanels[i] != null)
+                    m_ConnectionSubPanels[i].SetActive(i == panelId);
             }
 
 
@@ -236,8 +247,11 @@ namespace XRMultiplayer
         {
             if (connected)
             {
-                ToggleConnectionSubPanel(ConnectionSubPanel.ConnectionSuccessPanel);
                 XRINetworkGameManager.Connected.Unsubscribe(OnConnected);
+                if (this == null || !isActiveAndEnabled)
+                    return;
+
+                ToggleConnectionSubPanel(ConnectionSubPanel.ConnectionSuccessPanel);
             }
         }
 

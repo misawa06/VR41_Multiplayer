@@ -1,3 +1,4 @@
+using System;
 using Unity.XR.CoreUtils;
 using Unity.XR.CoreUtils.Bindings.Variables;
 using UnityEngine;
@@ -88,6 +89,13 @@ namespace XRMultiplayer
         float m_VoiceDestinationVolume;
 
         bool m_MicInitialized = false;
+        Action<bool> m_ConnectedStateChanged;
+        bool m_ConnectedStateSubscribed;
+
+        void Awake()
+        {
+            m_ConnectedStateChanged = OnConnectedStateChanged;
+        }
 
         /// <inheritdoc/>
         void Start()
@@ -101,10 +109,11 @@ namespace XRMultiplayer
         {
             XRINetworkGameManager.LocalPlayerColor.Subscribe(UpdatePlayerColor);
             VoiceChatManager.s_HasMicrophonePermission.Subscribe(MicrophonePermissionGranted);
-            XRINetworkGameManager.Connected.Subscribe(connected =>
+            if (!m_ConnectedStateSubscribed)
             {
-                gameObject.SetActive(!connected);
-            });
+                XRINetworkGameManager.Connected.Subscribe(m_ConnectedStateChanged);
+                m_ConnectedStateSubscribed = true;
+            }
         }
 
         void OnDisable()
@@ -112,10 +121,21 @@ namespace XRMultiplayer
             XRINetworkGameManager.LocalPlayerColor.Unsubscribe(UpdatePlayerColor);
             VoiceChatManager.s_HasMicrophonePermission.Unsubscribe(MicrophonePermissionGranted);
             StopMicrophone();
-            XRINetworkGameManager.Connected.Unsubscribe(connected =>
+        }
+
+        void OnDestroy()
+        {
+            if (m_ConnectedStateSubscribed)
             {
+                XRINetworkGameManager.Connected.Unsubscribe(m_ConnectedStateChanged);
+                m_ConnectedStateSubscribed = false;
+            }
+        }
+
+        void OnConnectedStateChanged(bool connected)
+        {
+            if (this != null)
                 gameObject.SetActive(!connected);
-            });
         }
 
         /// <inheritdoc/>

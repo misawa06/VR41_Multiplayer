@@ -273,7 +273,7 @@ MonoBehaviour:
     m_Rotation: {x: 0.017998587, y: -0.008998954, z: 0.00016070373, w: 0.9998009}
     m_FrameObject:
       m_SceneGuid: 13f6f87036926f94ab0417ca1b31725c
-      m_GameObjectGuid: 094023fd-6a0f-491e-b88d-89fb5ccdddd4
+      m_GameObjectGuid: ab2a823d-4a94-4d95-a297-dea6ddba344c
       m_SerializedComponentType:
         m_TypeName: 
       m_ComponentIndex: 0

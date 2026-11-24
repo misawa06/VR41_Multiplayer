@@ -52026,7 +52026,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_MinMaxHeight: {x: -2.5, y: 25}
-  m_ResetDistance: 75
+  m_ResetDistance: 270
   offlinePosition: {x: 0, y: 0.5, z: -12}
   onlinePosition: {x: 0, y: 0.15, z: 0}
 --- !u!1 &6262530732273208972

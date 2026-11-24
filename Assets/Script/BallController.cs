@@ -1,42 +1,52 @@
+using Unity.Netcode;
 using UnityEngine;
+using XRMultiplayer.MiniGames;
 
-[RequireComponent (typeof(Rigidbody))]
+[RequireComponent(typeof(Rigidbody))]
 public class BallController : MonoBehaviour
 {
-    [Header("‘Å‹…İ’è")]
-    [SerializeField] float powerMultiplier = 2.0f;
+    [Header("Bat response")]
+    [SerializeField] float powerMultiplier = 2f;
     [SerializeField] float upwardForce = 0.3f;
-    [SerializeField] float minimumSwingSpeed = 1.0f;
+    [SerializeField] float minimumSwingSpeed = 1f;
 
-    private Rigidbody rb;
+    Rigidbody rb;
+    NetworkObject networkObject;
+    bool hasBeenHit;
+    public bool HasBeenHit => hasBeenHit;
 
     void Awake()
     {
         rb = GetComponent<Rigidbody>();
+        networkObject = GetComponent<NetworkObject>();
     }
 
-    private void OnCollisionEnter(Collision collision)
+    void OnCollisionEnter(Collision collision)
     {
-        // Õ“Ë‚µ‚½‘Šè‚©‚çBatController‚ğæ“¾
+        // ãƒãƒƒãƒˆãƒ¯ãƒ¼ã‚¯ãƒœãƒ¼ãƒ«ã®ç‰©ç†è¨ˆç®—ã¯ã€æ‰€æœ‰è€…ã ã‘ãŒè¡Œã†ã€‚
+        if (networkObject != null && networkObject.IsSpawned && !networkObject.IsOwner)
+            return;
+
+        if (hasBeenHit)
+            return;
+
         BatController bat = collision.collider.GetComponentInParent<BatController>();
-        
-        if(bat != null) 
+        if (bat == null || bat.SwingSpeed < minimumSwingSpeed)
             return;
 
-        // ƒoƒbƒg‚Ì‘¬“x‚ğæ“¾
-        float swingSpeed = bat.SwingSpeed;
-
-        // ˆê’è‘¬“xˆÈ‰º‚È‚ç‘Å‹…‚É‚µ‚È‚¢
-        if (swingSpeed < minimumSwingSpeed)
+        NetworkObject batNetworkObject = bat.GetComponentInParent<NetworkObject>();
+        if (batNetworkObject == null)
+            batNetworkObject = bat.GetComponentInChildren<NetworkObject>();
+        HomeRunDerbyGame derbyGame = HomeRunDerbyGame.Instance;
+        if (batNetworkObject == null || derbyGame == null || !derbyGame.IsDerbyBatter(batNetworkObject.OwnerClientId))
             return;
 
-        // ƒoƒbƒg‚ÌˆÚ“®•ûŒü‚ğ‘Å‹…•ûŒü‚É‚·‚é
-        Vector3 hitDirection = bat.BatVelocity.normalized;
+        Vector3 hitDirection = bat.BatVelocity;
+        if (hitDirection.sqrMagnitude <= Mathf.Epsilon)
+            return;
 
-        // ­‚µã•ûŒü‚É•â³
-        hitDirection = (hitDirection + Vector3.up * upwardForce).normalized;
-
-        // U‚é‘¬‚³‚É‰‚¶‚Äƒ{[ƒ‹‚ğ”ò‚Î‚·
-        rb.AddForce(hitDirection * swingSpeed * powerMultiplier, ForceMode.Impulse);
+        hitDirection = (hitDirection.normalized + Vector3.up * upwardForce).normalized;
+        rb.AddForce(hitDirection * bat.SwingSpeed * powerMultiplier, ForceMode.Impulse);
+        hasBeenHit = true;
     }
 }

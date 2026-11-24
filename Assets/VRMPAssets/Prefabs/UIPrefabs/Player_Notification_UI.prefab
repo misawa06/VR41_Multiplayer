@@ -315,7 +315,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: A Short Placeholder Notification.
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: fbb7c6a04be6d8341934b839f24b42e1, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 2e1c8f277b1b4bd4ea6e959149c58f09, type: 2}
   m_sharedMaterial: {fileID: 2100000, guid: 87143959742cb8c4698c417b1b02a1c6, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}

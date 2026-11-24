@@ -1,75 +1,126 @@
 using TMPro;
-using UnityEngine.UI;
 using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.UI;
+using UnityEngine.XR.Interaction.Toolkit.UI;
 
 public class PitchCourseUI : MonoBehaviour
 {
-    [Header("ƒR[ƒX‘I‘ğƒ{ƒ^ƒ“")]
+    [Header("ã‚³ãƒ¼ã‚¹ãƒœã‚¿ãƒ³")]
     [SerializeField] Button[] couseButtons;
 
-    [Header("ƒ{ƒ^ƒ“‚Ì•¶š")]
+    [Header("ãƒœã‚¿ãƒ³è¡¨ç¤º")]
     [SerializeField] TMP_Text[] courseTexts;
 
-    [Header("“Š‹…ˆ—")]
+    [Header("ãƒ”ãƒƒãƒãƒ£ãƒ¼")]
     [SerializeField] PitcherController pitcherController;
 
-    [Header("‘ÅÒİ’è")]
-    [SerializeField] bool isLeftHandedBatter;
+    UnityAction[] courseButtonActions;
+    bool previousLeftBox;
 
     void Start()
     {
-        // ƒ{ƒ^ƒ“‚Éˆ—‚ğ“o˜^
-        for(int i = 0; i < couseButtons.Length; i++)
-        {
-            int index = i;
+        if (GetComponent<TrackedDeviceGraphicRaycaster>() == null)
+            gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
 
-            couseButtons[i].onClick.AddListener(
-                () => SelectCourse(index));
+        if (pitcherController == null)
+            pitcherController = FindAnyObjectByType<PitcherController>();
+
+        if (pitcherController == null)
+            Debug.LogError("ã‚·ãƒ¼ãƒ³å†…ã«PitcherControllerãŒè¦‹ã¤ã‹ã‚Šã¾ã›ã‚“ã€‚", this);
+
+        if (couseButtons != null)
+        {
+            courseButtonActions = new UnityAction[couseButtons.Length];
+
+            for (int i = 0; i < couseButtons.Length; i++)
+            {
+                if (couseButtons[i] == null)
+                    continue;
+
+                int index = i;
+                courseButtonActions[i] = () => SelectCourse(index);
+                couseButtons[i].onClick.AddListener(courseButtonActions[i]);
+            }
         }
 
         UpdateCourseLabels();
+        if (pitcherController != null && pitcherController.GameManager != null)
+            previousLeftBox = pitcherController.GameManager.DerbyBatterUsesLeftBox;
     }
 
-    private void SelectCourse(int index)
+    void OnDestroy()
     {
-        if(pitcherController = null)
+        if (couseButtons == null || courseButtonActions == null)
             return;
 
-        // ‘I‘ğ‚µ‚½ƒR[ƒX‚Å“Š‹…
+        for (int i = 0; i < couseButtons.Length; i++)
+        {
+            if (couseButtons[i] != null && courseButtonActions[i] != null)
+                couseButtons[i].onClick.RemoveListener(courseButtonActions[i]);
+        }
+    }
+
+    void Update()
+    {
+        if (pitcherController != null && pitcherController.GameManager != null && previousLeftBox != pitcherController.GameManager.DerbyBatterUsesLeftBox)
+        {
+            previousLeftBox = pitcherController.GameManager.DerbyBatterUsesLeftBox;
+            UpdateCourseLabels();
+        }
+
+        bool canChoose = pitcherController != null && pitcherController.CanLocalSelectCourse;
+        if (couseButtons == null)
+            return;
+
+        foreach (Button button in couseButtons)
+        {
+            if (button != null)
+                button.interactable = canChoose;
+        }
+    }
+
+    void SelectCourse(int index)
+    {
+        if (pitcherController == null)
+            return;
+
         pitcherController.RequestPitch(index);
     }
 
-    private void UpdateCourseLabels()
+    void UpdateCourseLabels()
     {
-        for(int i = 0; i < courseTexts.Length; i++)
+        if (courseTexts == null)
+            return;
+
+        for (int i = 0; i < courseTexts.Length; i++)
         {
-            int cloumn = i % 3;
+            if (courseTexts[i] == null)
+                continue;
+
+            int column = i % 3;
             int row = i / 3;
-
-
             string height = row switch
             {
-                0 => "‚‚ß",
-                1 => "’†‰›",
-                2 => "’á‚ß",
-                _ => ""
+                0 => "é«˜ã‚",
+                1 => "çœŸã‚“ä¸­",
+                2 => "ä½ã‚",
+                _ => string.Empty
             };
 
             string course;
-
-            if (cloumn == 1)
-                course = "’†‰›";
+            if (column == 1)
+            {
+                course = "ä¸­å¤®";
+            }
             else
             {
-                bool isInside = 
-                    isLeftHandedBatter ? cloumn == 0 : cloumn == 2;
-                course = isInside ? "“àŠp" : "ŠOŠp";
+                bool leftBox = pitcherController != null && pitcherController.GameManager != null && pitcherController.GameManager.DerbyBatterUsesLeftBox;
+                bool isInside = leftBox ? column == 0 : column == 2;
+                course = isInside ? "å†…è§’" : "å¤–è§’";
             }
 
-            courseTexts[i].text =
-                course == "’†‰›"
-                ? $"{course} E {height}"
-                : $"{course} E {height}";
+            courseTexts[i].text = $"{course} ãƒ» {height}";
         }
     }
 }

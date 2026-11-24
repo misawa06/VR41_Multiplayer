@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 4145292139985048678}
   - component: {fileID: 874452183138526564}
   - component: {fileID: 543428609926267499}
+  - component: {fileID: 9127743015582230401}
   m_Layer: 0
   m_Name: Network Manager VR Multiplayer
   m_TagString: Untagged
@@ -51,7 +52,12 @@ MonoBehaviour:
     NetworkTransport: {fileID: 0}
     PlayerPrefab: {fileID: 0}
     Prefabs:
-      NetworkPrefabsLists: []
+      NetworkPrefabsLists:
+      - {fileID: 11400000, guid: 2995457f2d3cc4242a2895501478048c, type: 2}
+      - {fileID: 11400000, guid: 602d40a0e3e4bd540a7a1070430d0368, type: 2}
+      - {fileID: 11400000, guid: 7c6e842cd7704084fa88682fe4e71ae6, type: 2}
+      - {fileID: 11400000, guid: a4390c5271cb1294ba726e4409e1ec04, type: 2}
+      - {fileID: 11400000, guid: 81b91e4201af4e0a9b490f0c60f65e17, type: 2}
     TickRate: 30
     ClientConnectionBufferTimeout: 10
     ConnectionApproval: 0
@@ -88,6 +94,7 @@ MonoBehaviour:
       - {fileID: 11400000, guid: 602d40a0e3e4bd540a7a1070430d0368, type: 2}
       - {fileID: 11400000, guid: 7c6e842cd7704084fa88682fe4e71ae6, type: 2}
       - {fileID: 11400000, guid: a4390c5271cb1294ba726e4409e1ec04, type: 2}
+      - {fileID: 11400000, guid: 81b91e4201af4e0a9b490f0c60f65e17, type: 2}
     TickRate: 30
     ClientConnectionBufferTimeout: 10
     ConnectionApproval: 0
@@ -138,3 +145,18 @@ MonoBehaviour:
     PacketDelayMS: 0
     PacketJitterMS: 0
     PacketDropRate: 0
+--- !u!114 &9127743015582230401
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5087823492143518475}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 29fcbfd729be4e8a8e1b12890df12d9c, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: VRMP::HomeRunDerbyNetworkPrefabBootstrapper
+  requiredPrefabs:
+  - {fileID: -8487166011021513081, guid: a03a28779d68c104fb45ab728cde6586, type: 3}
+  - {fileID: 6772231450983210461, guid: b68b981660a0d024b8cbcce926d1d956, type: 3}

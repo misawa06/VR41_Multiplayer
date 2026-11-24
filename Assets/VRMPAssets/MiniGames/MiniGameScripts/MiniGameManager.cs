@@ -2,14 +2,29 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using TMPro;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
+using UnityEngine.XR;
 
 namespace XRMultiplayer.MiniGames
 {
+    public interface IMiniGameRoleSpawnProvider
+    {
+        bool TryGetRoleSpawn(bool batter, out Vector3 position, out Quaternion rotation);
+    }
+
+    public interface IHomeRunDerbyBatController
+    {
+        void SpawnBatterBat(ulong clientId);
+        void DespawnBatterBat();
+        void SetBatterBatHand(bool useRightHand);
+    }
+
     /// <summary>
     /// Manages the state of the minigame
     /// </summary>
@@ -70,6 +85,7 @@ namespace XRMultiplayer.MiniGames
         [SerializeField] int m_PostGameWaitTimeInSeconds = 3;
         [SerializeField] int m_PostGameCountdownTimeInSeconds = 7;
         [SerializeField] GameObject m_TeleportZonesObject;
+        [SerializeField] bool m_HideTeleportZoneVisuals;
         [SerializeField] SubTrigger[] m_StartZoneTrigger;
 
         [Header("Transform References")]
@@ -95,6 +111,21 @@ namespace XRMultiplayer.MiniGames
         NetworkList<ulong> m_CurrentPlayers;
         NetworkList<ulong> m_QueuedUpPlayers;
         readonly NetworkVariable<float> m_BestAllScore = new(0.0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        const ulong k_NoDerbyPlayer = ulong.MaxValue;
+        readonly NetworkVariable<ulong> m_DerbyBatter = new(k_NoDerbyPlayer, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        readonly NetworkVariable<ulong> m_DerbyCourseSelector = new(k_NoDerbyPlayer, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        readonly NetworkVariable<bool> m_DerbyBatterUsesLeftBox = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        readonly NetworkVariable<bool> m_DerbyBatterSideLocked = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        readonly NetworkVariable<int> m_DerbyPitchesInTurn = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        readonly NetworkVariable<bool> m_DerbyTurnResolving = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        readonly NetworkVariable<byte> m_DerbyTurnNumber = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        readonly NetworkVariable<float> m_DerbyTurnBestDistance = new(0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        readonly NetworkVariable<float> m_DerbyFirstTurnBestDistance = new(0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        readonly NetworkVariable<float> m_DerbySecondTurnBestDistance = new(0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        [SerializeField, Min(1)] int m_DerbyPitchesPerTurn = 5;
+        bool m_LocalDerbySpectator;
+        bool m_DerbyResultTransitionStarted;
+        bool m_PreviousSideButton;
         TeleportationProvider m_LocalPlayerTeleportProvider;
 
         float m_CurrentTimer = 0.0f;
@@ -113,6 +144,12 @@ namespace XRMultiplayer.MiniGames
             m_LocalPlayerTeleportProvider = FindAnyObjectByType<TeleportationProvider>();
 
             m_TeleportZonesObject.SetActive(false);
+            if (m_HideTeleportZoneVisuals && m_TeleportZonesObject != null)
+            {
+                foreach (Renderer zoneRenderer in m_TeleportZonesObject.GetComponentsInChildren<Renderer>(true))
+                    zoneRenderer.enabled = false;
+            }
+
             m_BestAllText.text = "<b>Current Record</b>: No Record Set";
             m_ScoreboardStartPose = new Pose(m_ScoreboardTransform.position, m_ScoreboardTransform.rotation);
             m_GameNameText.text = currentMiniGame.gameName;
@@ -144,9 +181,24 @@ namespace XRMultiplayer.MiniGames
             SetupPlayerSlots();
         }
 
+        void HandleBatterSideInput()
+        {
+            if (!IsSpawned || !IsLocalDerbyBatter || m_DerbyBatterSideLocked.Value)
+                return;
+
+            InputDevice rightController = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+            if (rightController.isValid && rightController.TryGetFeatureValue(CommonUsages.primaryButton, out bool isPressed))
+            {
+                if (isPressed && !m_PreviousSideButton)
+                    RequestBatterSideChange(!m_DerbyBatterUsesLeftBox.Value);
+                m_PreviousSideButton = isPressed;
+            }
+        }
+
         /// <inheritdoc/>
         public virtual void Update()
         {
+            HandleBatterSideInput();
             if (networkedGameState.Value == GameState.InGame)
             {
                 float dt = Time.deltaTime;
@@ -329,7 +381,7 @@ namespace XRMultiplayer.MiniGames
             }
             else
             {
-                m_DynamicButton.button.interactable = false;
+                m_DynamicButton.button.interactable = currentMiniGame is HomeRunDerbyGame;
             }
 
             currentMiniGame.StartGame();
@@ -337,6 +389,21 @@ namespace XRMultiplayer.MiniGames
 
         void SetPostGameState()
         {
+            if (IsOwner)
+            {
+                m_DerbyBatter.Value = k_NoDerbyPlayer;
+                m_DerbyCourseSelector.Value = k_NoDerbyPlayer;
+                m_DerbyBatterUsesLeftBox.Value = false;
+                m_DerbyBatterSideLocked.Value = false;
+                m_DerbyPitchesInTurn.Value = 0;
+                m_DerbyTurnResolving.Value = false;
+                m_DerbyTurnNumber.Value = 0;
+                m_DerbyTurnBestDistance.Value = 0f;
+                m_DerbyFirstTurnBestDistance.Value = 0f;
+                m_DerbySecondTurnBestDistance.Value = 0f;
+                GetDerbyBatController()?.DespawnBatterBat();
+            }
+
             if (LocalPlayerInGame)
             {
                 ToggleShrink(false);
@@ -409,6 +476,15 @@ namespace XRMultiplayer.MiniGames
 
         void CheckPlayersReady()
         {
+            if (currentMiniGame is HomeRunDerbyGame &&
+                (m_DerbyBatter.Value == k_NoDerbyPlayer || m_DerbyCourseSelector.Value == k_NoDerbyPlayer))
+            {
+                if (m_StartGameRoutine != null)
+                    StopCoroutine(m_StartGameRoutine);
+                m_GameStateText.text = "2人目の参加待ち";
+                return;
+            }
+
             int readyCount = 0;
             if (m_QueuedUpPlayers.Count <= 0) return;
 
@@ -593,14 +669,323 @@ namespace XRMultiplayer.MiniGames
         /// </summary>
         public void AddLocalPlayer()
         {
+            if (currentMiniGame is HomeRunDerbyGame derbyGame)
+            {
+                derbyGame.OpenRoleSelection(this, m_DynamicButton.button.transform);
+                return;
+            }
+
             m_DynamicButton.button.interactable = false;
             AddPlayerOwnerRpc(XRINetworkPlayer.LocalPlayer.OwnerClientId);
+        }
+
+        public bool IsDerbyBatter(ulong clientId) => m_DerbyBatter.Value == clientId;
+        public bool IsDerbyCourseSelector(ulong clientId) => m_DerbyCourseSelector.Value == clientId;
+        public bool IsLocalDerbyCourseSelector => XRINetworkPlayer.LocalPlayer != null && IsDerbyCourseSelector(XRINetworkPlayer.LocalPlayer.OwnerClientId);
+        public bool IsLocalDerbyBatter => XRINetworkPlayer.LocalPlayer != null && IsDerbyBatter(XRINetworkPlayer.LocalPlayer.OwnerClientId);
+        public bool DerbyBatterUsesLeftBox => m_DerbyBatterUsesLeftBox.Value;
+        public bool DerbyBatterSideLocked => m_DerbyBatterSideLocked.Value;
+        public bool DerbyTurnResolving => m_DerbyTurnResolving.Value;
+        public int DerbyPitchesInTurn => m_DerbyPitchesInTurn.Value;
+        public int DerbyPitchesPerTurn => Mathf.Max(1, m_DerbyPitchesPerTurn);
+        public bool CanLocalChangeDerbyBatterSide => IsLocalDerbyBatter && !m_DerbyBatterSideLocked.Value;
+        public bool HasLocalDerbyRole => IsLocalDerbyBatter || IsLocalDerbyCourseSelector || m_LocalDerbySpectator;
+
+        public void RequestDerbyRole(byte preferredRole)
+        {
+            if (!IsSpawned || XRINetworkPlayer.LocalPlayer == null)
+                return;
+
+            m_DynamicButton.button.interactable = false;
+            RequestDerbyRoleRpc(preferredRole);
+        }
+
+        [Rpc(SendTo.Owner)]
+        void RequestDerbyRoleRpc(byte preferredRole, RpcParams rpcParams = default)
+        {
+            ulong clientId = rpcParams.Receive.SenderClientId;
+            if (!IsOwner || preferredRole > 1 || networkedGameState.Value == GameState.PostGame)
+            {
+                DerbyJoinRejectedRpc(clientId);
+                return;
+            }
+
+            bool isInGame = networkedGameState.Value == GameState.InGame;
+            if (isInGame && m_DerbyBatter.Value != k_NoDerbyPlayer && m_DerbyCourseSelector.Value != k_NoDerbyPlayer)
+            {
+                SetDerbySpectatorRpc(clientId);
+                return;
+            }
+
+            if (m_DerbyBatter.Value == clientId || m_DerbyCourseSelector.Value == clientId)
+            {
+                DerbyJoinRejectedRpc(clientId);
+                return;
+            }
+
+            bool wantsBatter = preferredRole == 0;
+            if (wantsBatter && m_DerbyBatter.Value == k_NoDerbyPlayer)
+                m_DerbyBatter.Value = clientId;
+            else if (!wantsBatter && m_DerbyCourseSelector.Value == k_NoDerbyPlayer)
+                m_DerbyCourseSelector.Value = clientId;
+            else if (m_DerbyBatter.Value == k_NoDerbyPlayer)
+                m_DerbyBatter.Value = clientId;
+            else if (m_DerbyCourseSelector.Value == k_NoDerbyPlayer)
+                m_DerbyCourseSelector.Value = clientId;
+            else if (isInGame)
+            {
+                // 試合中に空いた役割枠がなければ観戦参加にします。
+                SetDerbySpectatorRpc(clientId);
+                return;
+            }
+            else
+            {
+                SetDerbySpectatorRpc(clientId);
+                return;
+            }
+
+            AddPlayerOwner(clientId);
+            if (m_DerbyBatter.Value == clientId)
+            {
+                m_DerbyBatterUsesLeftBox.Value = false;
+                m_DerbyBatterSideLocked.Value = false;
+                m_DerbyPitchesInTurn.Value = 0;
+                m_DerbyTurnResolving.Value = false;
+                m_DerbyTurnNumber.Value = 0;
+                m_DerbyTurnBestDistance.Value = 0f;
+                m_DerbyFirstTurnBestDistance.Value = 0f;
+                m_DerbySecondTurnBestDistance.Value = 0f;
+                GetDerbyBatController()?.SpawnBatterBat(clientId);
+            }
+        }
+
+        public void RequestBatterSideChange(bool useLeftBox)
+        {
+            if (CanLocalChangeDerbyBatterSide)
+                RequestBatterSideChangeRpc(useLeftBox);
+        }
+
+        [Rpc(SendTo.Owner)]
+        void RequestBatterSideChangeRpc(bool useLeftBox, RpcParams rpcParams = default)
+        {
+            ulong clientId = rpcParams.Receive.SenderClientId;
+            if (!IsOwner || m_DerbyBatter.Value != clientId || m_DerbyBatterSideLocked.Value)
+                return;
+
+            m_DerbyBatterUsesLeftBox.Value = useLeftBox;
+            BatterSideChangedRpc(clientId, useLeftBox);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        void BatterSideChangedRpc(ulong clientId, bool useLeftBox)
+        {
+            if (IsOwner)
+                GetDerbyBatController()?.SetBatterBatHand(useLeftBox);
+
+            if (XRINetworkPlayer.LocalPlayer == null || XRINetworkPlayer.LocalPlayer.OwnerClientId != clientId)
+                return;
+
+            if (TryGetRoleSpawn(true, out Vector3 position, out Quaternion rotation))
+                TeleportLocalPlayer(position, rotation);
+            PlayerHudNotification.Instance.ShowText(useLeftBox ? "左打席に変更しました" : "右打席に変更しました");
+        }
+
+        public void LockDerbyBatterSide()
+        {
+            if (IsOwner && m_DerbyBatterSideLocked.Value == false)
+                m_DerbyBatterSideLocked.Value = true;
+        }
+
+        public bool RegisterDerbyPitch()
+        {
+            if (!IsOwner || m_DerbyTurnResolving.Value || m_DerbyBatter.Value == k_NoDerbyPlayer || m_DerbyCourseSelector.Value == k_NoDerbyPlayer)
+                return false;
+
+            m_DerbyPitchesInTurn.Value++;
+            bool isFinalPitch = m_DerbyPitchesInTurn.Value >= DerbyPitchesPerTurn;
+            if (isFinalPitch)
+                m_DerbyTurnResolving.Value = true;
+            return isFinalPitch;
+        }
+
+        public void RecordDerbyDistance(float distance)
+        {
+            if (IsOwner && distance > m_DerbyTurnBestDistance.Value)
+                m_DerbyTurnBestDistance.Value = distance;
+        }
+
+        public void CompleteDerbyTurn()
+        {
+            if (!IsOwner || !m_DerbyTurnResolving.Value)
+                return;
+
+            if (m_DerbyTurnNumber.Value == 0)
+            {
+                m_DerbyFirstTurnBestDistance.Value = m_DerbyTurnBestDistance.Value;
+                ulong previousBatter = m_DerbyBatter.Value;
+                m_DerbyBatter.Value = m_DerbyCourseSelector.Value;
+                m_DerbyCourseSelector.Value = previousBatter;
+                m_DerbyTurnNumber.Value = 1;
+                m_DerbyPitchesInTurn.Value = 0;
+                m_DerbyTurnBestDistance.Value = 0f;
+                m_DerbyTurnResolving.Value = false;
+                m_DerbyBatterUsesLeftBox.Value = false;
+                m_DerbyBatterSideLocked.Value = false;
+
+                IHomeRunDerbyBatController batController = GetDerbyBatController();
+                batController?.DespawnBatterBat();
+                batController?.SpawnBatterBat(m_DerbyBatter.Value);
+                DerbyRolesChangedRpc(m_DerbyBatter.Value, m_DerbyCourseSelector.Value);
+                return;
+            }
+
+            m_DerbySecondTurnBestDistance.Value = m_DerbyTurnBestDistance.Value;
+            string result = Mathf.Approximately(m_DerbyFirstTurnBestDistance.Value, m_DerbySecondTurnBestDistance.Value)
+                ? "引き分け"
+                : m_DerbyFirstTurnBestDistance.Value > m_DerbySecondTurnBestDistance.Value ? "先攻の勝ち" : "後攻の勝ち";
+            DerbyMatchCompletedRpc(result, m_DerbyFirstTurnBestDistance.Value, m_DerbySecondTurnBestDistance.Value);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        void DerbyRolesChangedRpc(ulong batterClientId, ulong courseSelectorClientId)
+        {
+            if (XRINetworkPlayer.LocalPlayer == null)
+                return;
+
+            ulong localClientId = XRINetworkPlayer.LocalPlayer.OwnerClientId;
+            bool localIsBatter = localClientId == batterClientId;
+            if (localIsBatter || localClientId == courseSelectorClientId)
+            {
+                if (TryGetRoleSpawn(localIsBatter, out Vector3 position, out Quaternion rotation))
+                    TeleportLocalPlayer(position, rotation);
+                PlayerHudNotification.Instance.ShowText(localIsBatter ? "攻守交代：バッターです" : "攻守交代：コース選択です");
+            }
+        }
+
+        [Rpc(SendTo.Everyone)]
+        void DerbyMatchCompletedRpc(string result, float firstDistance, float secondDistance)
+        {
+            if (m_DerbyResultTransitionStarted)
+                return;
+
+            m_DerbyResultTransitionStarted = true;
+            PlayerHudNotification.Instance.ShowText($"{result} / 飛距離 {firstDistance:F1} m - {secondDistance:F1} m", 6f);
+            StartCoroutine(LeaveSessionAndLoadResultScene());
+        }
+
+        IEnumerator LeaveSessionAndLoadResultScene()
+        {
+            XRINetworkGameManager connectionManager = XRINetworkGameManager.Instance;
+            if (connectionManager != null)
+            {
+                Task disconnectTask = connectionManager.DisconnectAsync();
+                while (!disconnectTask.IsCompleted)
+                    yield return null;
+
+                if (disconnectTask.IsFaulted)
+                    Debug.LogException(disconnectTask.Exception);
+            }
+
+            // Session退出後にNGOを停止し、オンライン中のScene同期を終わらせます。
+            NetworkManager networkManager = NetworkManager.Singleton;
+            if (networkManager != null && networkManager.IsListening)
+                networkManager.Shutdown();
+
+            AsyncOperation sceneLoad = SceneManager.LoadSceneAsync("ResultScene", LoadSceneMode.Single);
+            if (sceneLoad == null)
+            {
+                Debug.LogError("ResultSceneを読み込めません。Build Settingsへの登録を確認してください。");
+                yield break;
+            }
+
+            while (!sceneLoad.isDone)
+                yield return null;
+        }
+
+        IHomeRunDerbyBatController GetDerbyBatController()
+        {
+            foreach (MonoBehaviour component in GetComponents<MonoBehaviour>())
+            {
+                if (component is IHomeRunDerbyBatController batController)
+                    return batController;
+            }
+
+            return null;
+        }
+
+        [Rpc(SendTo.Everyone)]
+        void SetDerbySpectatorRpc(ulong clientId)
+        {
+            if (XRINetworkPlayer.LocalPlayer == null || XRINetworkPlayer.LocalPlayer.OwnerClientId != clientId)
+                return;
+
+            m_LocalDerbySpectator = true;
+            m_DynamicButton.UpdateButton(RemoveLocalPlayer, "観戦をやめる");
+            m_DynamicButton.button.interactable = true;
+
+            Vector3 destination = m_JoinTeleportTransform.position;
+            Quaternion rotation = m_JoinTeleportTransform.rotation;
+            if (XRINetworkGameManager.Instance.TryGetPlayerByID(m_DerbyCourseSelector.Value, out XRINetworkPlayer coursePlayer))
+            {
+                destination = coursePlayer.transform.position + coursePlayer.transform.right * 2.0f;
+                rotation = coursePlayer.transform.rotation;
+            }
+            TeleportLocalPlayer(destination, rotation);
+            PlayerHudNotification.Instance.ShowText("観戦者として参加しました");
+        }
+
+        [Rpc(SendTo.Everyone)]
+        void DerbyJoinRejectedRpc(ulong clientId)
+        {
+            if (XRINetworkPlayer.LocalPlayer != null && XRINetworkPlayer.LocalPlayer.OwnerClientId == clientId)
+            {
+                m_DynamicButton.button.interactable = true;
+                PlayerHudNotification.Instance.ShowText("現在は参加できません");
+            }
+        }
+
+        void TeleportLocalPlayer(Vector3 position, Quaternion rotation)
+        {
+            TeleportRequest teleportRequest = new()
+            {
+                destinationPosition = position,
+                destinationRotation = rotation,
+                matchOrientation = MatchOrientation.TargetUpAndForward
+            };
+            m_LocalPlayerTeleportProvider.QueueTeleportRequest(teleportRequest);
+        }
+
+        public bool TryGetRoleSpawn(bool batter, out Vector3 position, out Quaternion rotation)
+        {
+            foreach (MonoBehaviour component in GetComponents<MonoBehaviour>())
+            {
+                if (component is IMiniGameRoleSpawnProvider spawnProvider && spawnProvider.TryGetRoleSpawn(batter, out position, out rotation))
+                    return true;
+            }
+
+            position = default;
+            rotation = Quaternion.identity;
+            return false;
         }
 
         [Rpc(SendTo.Owner)]
         void AddPlayerOwnerRpc(ulong clientId)
         {
-            AddPlayerRpc(clientId);
+            AddPlayerOwner(clientId);
+        }
+
+        void AddPlayerOwner(ulong clientId)
+        {
+            byte derbyRole = 255;
+            if (currentMiniGame is HomeRunDerbyGame)
+            {
+                if (m_DerbyBatter.Value == clientId)
+                    derbyRole = 0;
+                else if (m_DerbyCourseSelector.Value == clientId)
+                    derbyRole = 1;
+            }
+
+            AddPlayerRpc(clientId, derbyRole);
             if (m_QueuedUpPlayers.Count < maxAllowedPlayers)
             {
                 m_QueuedUpPlayers.Add(clientId);
@@ -608,7 +993,7 @@ namespace XRMultiplayer.MiniGames
         }
 
         [Rpc(SendTo.Everyone)]
-        void AddPlayerRpc(ulong clientId)
+        void AddPlayerRpc(ulong clientId, byte derbyRole)
         {
             if (currentPlayerDictionary.Count < maxAllowedPlayers)
             {
@@ -619,14 +1004,26 @@ namespace XRMultiplayer.MiniGames
 
                 if (clientId == XRINetworkPlayer.LocalPlayer.OwnerClientId)
                 {
+                    m_LocalDerbySpectator = false;
                     m_LocalPlayerInGame = true;
                     m_TeleportZonesObject.SetActive(true);
                     m_DynamicButton.UpdateButton(RemoveLocalPlayer, "Leave");
 
+                    Vector3 joinPosition = m_JoinTeleportTransform.position;
+                    Quaternion joinRotation = m_JoinTeleportTransform.rotation;
+                    if (derbyRole < 2)
+                    {
+                        if (TryGetRoleSpawn(derbyRole == 0, out Vector3 rolePosition, out Quaternion roleRotation))
+                        {
+                            joinPosition = rolePosition;
+                            joinRotation = roleRotation;
+                        }
+                    }
+
                     TeleportRequest teleportRequest = new()
                     {
-                        destinationPosition = m_JoinTeleportTransform.position,
-                        destinationRotation = m_JoinTeleportTransform.rotation,
+                        destinationPosition = joinPosition,
+                        destinationRotation = joinRotation,
                         matchOrientation = MatchOrientation.TargetUpAndForward
                     };
 
@@ -634,11 +1031,11 @@ namespace XRMultiplayer.MiniGames
                     Transform destination = GetClosestReadyPosition(m_JoinTeleportTransform.position);
                     m_ScoreboardTransform.rotation = destination.rotation;
                     m_ScoreboardTransform.position = destination.position + (m_ScoreboardTransform.forward + m_PreGameOffset);
-                    PlayerHudNotification.Instance.ShowText($"Joined {currentMiniGame.gameName}");
+                    PlayerHudNotification.Instance.ShowText(derbyRole == 0 ? "バッター参加：Aボタンで打席を変更" : $"Joined {currentMiniGame.gameName}");
                     m_BarrierRend.gameObject.SetActive(false);
                 }
 
-                if (currentPlayerDictionary.Count >= maxAllowedPlayers & !LocalPlayerInGame && networkedGameState.Value != GameState.PostGame)
+                if (currentPlayerDictionary.Count >= maxAllowedPlayers & !LocalPlayerInGame && networkedGameState.Value != GameState.PostGame && currentMiniGame is not HomeRunDerbyGame)
                 {
                     m_DynamicButton.button.interactable = false;
                 }
@@ -664,6 +1061,7 @@ namespace XRMultiplayer.MiniGames
         /// </summary>
         public void RemoveLocalPlayer()
         {
+            m_LocalDerbySpectator = false;
             m_DynamicButton.UpdateButton(AddLocalPlayer, "Join", false, false);
             RemovePlayerOwnerRpc(XRINetworkPlayer.LocalPlayer.OwnerClientId);
         }
@@ -671,6 +1069,22 @@ namespace XRMultiplayer.MiniGames
         [Rpc(SendTo.Owner)]
         void RemovePlayerOwnerRpc(ulong clientId)
         {
+            if (IsOwner && m_DerbyBatter.Value == clientId)
+            {
+                m_DerbyBatter.Value = k_NoDerbyPlayer;
+                m_DerbyBatterSideLocked.Value = false;
+                m_DerbyBatterUsesLeftBox.Value = false;
+                m_DerbyPitchesInTurn.Value = 0;
+                m_DerbyTurnResolving.Value = false;
+                m_DerbyTurnNumber.Value = 0;
+                m_DerbyTurnBestDistance.Value = 0f;
+                m_DerbyFirstTurnBestDistance.Value = 0f;
+                m_DerbySecondTurnBestDistance.Value = 0f;
+                GetDerbyBatController()?.DespawnBatterBat();
+            }
+            if (IsOwner && m_DerbyCourseSelector.Value == clientId)
+                m_DerbyCourseSelector.Value = k_NoDerbyPlayer;
+
             RemovePlayerRpc(clientId);
 
             if (m_QueuedUpPlayers.Contains(clientId))
@@ -694,12 +1108,14 @@ namespace XRMultiplayer.MiniGames
 
             if (clientId == XRINetworkPlayer.LocalPlayer.OwnerClientId)
             {
+                m_LocalDerbySpectator = false;
                 m_LocalPlayerInGame = false;
                 m_TeleportZonesObject.SetActive(false);
 
                 //If local player left, and we are still in game, don't let them rejoin mid game.
-                if (networkedGameState.Value != GameState.InGame)
+                if (networkedGameState.Value != GameState.InGame || currentMiniGame is HomeRunDerbyGame)
                 {
+                    m_DynamicButton.UpdateButton(AddLocalPlayer, "Join");
                     m_DynamicButton.button.interactable = true;
                 }
 
@@ -719,6 +1135,25 @@ namespace XRMultiplayer.MiniGames
 
         void CheckDroppedPlayer(XRINetworkPlayer droppedPlayer)
         {
+            if (IsOwner)
+            {
+                if (m_DerbyBatter.Value == droppedPlayer.OwnerClientId)
+                {
+                    m_DerbyBatter.Value = k_NoDerbyPlayer;
+                    m_DerbyBatterSideLocked.Value = false;
+                    m_DerbyBatterUsesLeftBox.Value = false;
+                    m_DerbyPitchesInTurn.Value = 0;
+                    m_DerbyTurnResolving.Value = false;
+                    m_DerbyTurnNumber.Value = 0;
+                    m_DerbyTurnBestDistance.Value = 0f;
+                    m_DerbyFirstTurnBestDistance.Value = 0f;
+                    m_DerbySecondTurnBestDistance.Value = 0f;
+                    GetDerbyBatController()?.DespawnBatterBat();
+                }
+                if (m_DerbyCourseSelector.Value == droppedPlayer.OwnerClientId)
+                    m_DerbyCourseSelector.Value = k_NoDerbyPlayer;
+            }
+
             ScoreboardSlot removedSlot = null;
             if (currentPlayerDictionary.ContainsKey(droppedPlayer) && networkedGameState.Value != GameState.PostGame)
             {
@@ -867,6 +1302,20 @@ namespace XRMultiplayer.MiniGames
         void ResetGame()
         {
             networkedGameState.Value = GameState.PreGame;
+            if (IsOwner)
+            {
+                m_DerbyBatter.Value = k_NoDerbyPlayer;
+                m_DerbyCourseSelector.Value = k_NoDerbyPlayer;
+                m_DerbyBatterUsesLeftBox.Value = false;
+                m_DerbyBatterSideLocked.Value = false;
+                m_DerbyPitchesInTurn.Value = 0;
+                m_DerbyTurnResolving.Value = false;
+                m_DerbyTurnNumber.Value = 0;
+                m_DerbyTurnBestDistance.Value = 0f;
+                m_DerbyFirstTurnBestDistance.Value = 0f;
+                m_DerbySecondTurnBestDistance.Value = 0f;
+                GetDerbyBatController()?.DespawnBatterBat();
+            }
             SetPreGameState();
         }
 

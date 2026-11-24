@@ -8,6 +8,7 @@ namespace XRMultiplayer
         [SerializeField] Transform m_PlayerNameTagsParent;
         [SerializeField] float m_nameTagOffsetHeight = 0.3f;
         readonly Dictionary<PlayerNameTag, XRINetworkPlayer> playerDictionary = new Dictionary<PlayerNameTag, XRINetworkPlayer>();
+        readonly List<PlayerNameTag> m_StaleNameTags = new List<PlayerNameTag>();
 
         private void OnEnable()
         {
@@ -29,7 +30,8 @@ namespace XRMultiplayer
             {
                 foreach (var kvp in playerDictionary)
                 {
-                    Destroy(kvp.Key.gameObject);
+                    if (kvp.Key != null)
+                        Destroy(kvp.Key.gameObject);
                 }
                 playerDictionary.Clear();
             }
@@ -50,6 +52,9 @@ namespace XRMultiplayer
         {
             foreach (var key in playerDictionary.Keys)
             {
+                if (key == null)
+                    continue;
+
                 if (key.playerId == playerId)
                 {
                     playerDictionary.Remove(key);
@@ -63,6 +68,9 @@ namespace XRMultiplayer
 
         public void SetupPlayerNameTag(XRINetworkPlayer player, PlayerNameTag nameTag)
         {
+            if (player == null || nameTag == null || m_PlayerNameTagsParent == null)
+                return;
+
             nameTag.SetupNameTag(player);
             nameTag.transform.SetParent(m_PlayerNameTagsParent);
 
@@ -79,11 +87,25 @@ namespace XRMultiplayer
 
         private void Update()
         {
+            m_StaleNameTags.Clear();
             foreach (var kvp in playerDictionary)
             {
+                if (kvp.Key == null || kvp.Value == null || kvp.Value.head == null)
+                {
+                    m_StaleNameTags.Add(kvp.Key);
+                    continue;
+                }
+
                 kvp.Key.transform.position = kvp.Value.head.position + Vector3.up * m_nameTagOffsetHeight;
                 kvp.Key.UpdateVoice(kvp.Value.playerVoiceAmp);
 
+            }
+
+            foreach (PlayerNameTag staleTag in m_StaleNameTags)
+            {
+                if (staleTag != null)
+                    Destroy(staleTag.gameObject);
+                playerDictionary.Remove(staleTag);
             }
         }
     }

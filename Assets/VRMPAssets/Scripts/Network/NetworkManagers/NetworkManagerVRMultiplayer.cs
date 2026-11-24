@@ -28,6 +28,16 @@ namespace XRMultiplayer
             RunInBackground = m_RunInBackground;
             NetworkConfig = m_NetworkConfig;
             Utils.s_LogLevel = LogLevel;
+
+            HomeRunDerbyNetworkPrefabBootstrapper derbyPrefabBootstrapper = GetComponent<HomeRunDerbyNetworkPrefabBootstrapper>();
+            if (derbyPrefabBootstrapper != null)
+            {
+                derbyPrefabBootstrapper.RegisterRequiredPrefabs(this);
+            }
+            else
+            {
+                Debug.LogError("NetworkManagerにHomeRunDerbyNetworkPrefabBootstrapperがありません。", this);
+            }
         }
     }
 
