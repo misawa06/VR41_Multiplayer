@@ -17,6 +17,7 @@ GameObject:
   - component: {fileID: 1324112133097209001}
   - component: {fileID: 2486750584159514583}
   - component: {fileID: 6772231450983210464}
+  - component: {fileID: 6583127749152083411}
   m_Layer: 0
   m_Name: Bat
   m_TagString: Untagged
@@ -197,7 +198,7 @@ MonoBehaviour:
   m_InteractionLayers:
     m_Bits: 1
   m_DistanceCalculationMode: 1
-  m_SelectMode: 0
+  m_SelectMode: 1
   m_FocusMode: 1
   m_CustomReticle: {fileID: 0}
   m_AllowGazeInteraction: 0
@@ -336,6 +337,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BatHandAttachment
   handLocalPosition: {x: 0, y: 0, z: 0}
   handLocalEulerAngles: {x: 0, y: 0, z: 0}
+--- !u!114 &6583127749152083411
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3721987050919562900}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4a4cf2fbfc74f80a4c589a0c68cbcb6, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::BatSwingReporter
+  swingStartSpeed: 1
+  swingResetSpeed: 0.45
 --- !u!1001 &2051924619548121335
 PrefabInstance:
   m_ObjectHideFlags: 0

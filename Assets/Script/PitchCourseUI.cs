@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.UI;
+using XRMultiplayer;
 
 public class PitchCourseUI : MonoBehaviour
 {
@@ -17,9 +18,12 @@ public class PitchCourseUI : MonoBehaviour
 
     UnityAction[] courseButtonActions;
     bool previousLeftBox;
+    Canvas courseCanvas;
+    bool previouslyWaitingForBatter;
 
     void Start()
     {
+        courseCanvas = GetComponent<Canvas>();
         if (GetComponent<TrackedDeviceGraphicRaycaster>() == null)
             gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
 
@@ -47,6 +51,8 @@ public class PitchCourseUI : MonoBehaviour
         UpdateCourseLabels();
         if (pitcherController != null && pitcherController.GameManager != null)
             previousLeftBox = pitcherController.GameManager.DerbyBatterUsesLeftBox;
+
+        RefreshCourseUI();
     }
 
     void OnDestroy()
@@ -69,7 +75,21 @@ public class PitchCourseUI : MonoBehaviour
             UpdateCourseLabels();
         }
 
+        RefreshCourseUI();
+    }
+
+    void RefreshCourseUI()
+    {
         bool canChoose = pitcherController != null && pitcherController.CanLocalSelectCourse;
+        if (courseCanvas != null)
+            courseCanvas.enabled = pitcherController != null && pitcherController.ShouldShowCourseUI;
+
+        bool waitingForBatter = pitcherController != null && pitcherController.ShouldShowCourseUI &&
+            pitcherController.GameManager != null && !pitcherController.GameManager.HasDerbyBatter;
+        if (waitingForBatter && !previouslyWaitingForBatter)
+            PlayerHudNotification.Instance?.ShowText("バッターの参加を待っています", 5f);
+        previouslyWaitingForBatter = waitingForBatter;
+
         if (couseButtons == null)
             return;
 

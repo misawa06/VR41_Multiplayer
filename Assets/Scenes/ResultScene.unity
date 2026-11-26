@@ -1114,6 +1114,8 @@ GameObject:
   - component: {fileID: 907798026}
   - component: {fileID: 907798025}
   - component: {fileID: 907798029}
+  - component: {fileID: 987654321098765432}
+  - component: {fileID: 770001234567890002}
   m_Layer: 5
   m_Name: Canvas
   m_TagString: Untagged
@@ -1185,6 +1187,38 @@ Canvas:
   m_SortingLayerID: 0
   m_SortingOrder: 0
   m_TargetDisplay: 0
+--- !u!114 &987654321098765432
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 907798024}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 929bad9048dd46bf8be5e670c65b2c90, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ResultSceneScoreboard
+  japaneseFont: {fileID: 11400000, guid: 2e1c8f277b1b4bd4ea6e959149c58f09, type: 2}
+--- !u!114 &770001234567890002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 907798024}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7951c64acb0fa62458bf30a60089fe2d, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: UnityEngine.XR.Interaction.Toolkit.UI::UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster
+  m_IgnoreReversedGraphics: 1
+  m_CheckFor2DOcclusion: 0
+  m_CheckFor3DOcclusion: 0
+  m_BlockingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RaycastTriggerInteraction: 0
 --- !u!224 &907798028
 RectTransform:
   m_ObjectHideFlags: 0

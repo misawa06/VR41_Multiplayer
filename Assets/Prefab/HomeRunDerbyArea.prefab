@@ -130,6 +130,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2929510536341391843}
+  - component: {fileID: 7994420380145812231}
   m_Layer: 0
   m_Name: HomeRunDerbyArea
   m_TagString: Untagged
@@ -153,6 +154,21 @@ Transform:
   - {fileID: 9168250568848150212}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &7994420380145812231
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 336860148056941234}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0d5bd20a425b4ea995e32abf92c51a2d, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  japaneseFont: {fileID: 11400000, guid: 2e1c8f277b1b4bd4ea6e959149c58f09, type: 2}
+  distanceFromCamera: 1.35
+  displayOffset: {x: 0, y: -0.32}
 --- !u!1 &775093968575433989
 GameObject:
   m_ObjectHideFlags: 0

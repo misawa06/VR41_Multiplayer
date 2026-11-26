@@ -31,7 +31,7 @@ public class BallController : MonoBehaviour
             return;
 
         BatController bat = collision.collider.GetComponentInParent<BatController>();
-        if (bat == null || bat.SwingSpeed < minimumSwingSpeed)
+        if (bat == null || collision.contactCount == 0)
             return;
 
         NetworkObject batNetworkObject = bat.GetComponentInParent<NetworkObject>();
@@ -41,12 +41,15 @@ public class BallController : MonoBehaviour
         if (batNetworkObject == null || derbyGame == null || !derbyGame.IsDerbyBatter(batNetworkObject.OwnerClientId))
             return;
 
-        Vector3 hitDirection = bat.BatVelocity;
-        if (hitDirection.sqrMagnitude <= Mathf.Epsilon)
+        ContactPoint contact = collision.GetContact(0);
+        Vector3 impactVelocity = bat.GetVelocityAtPoint(contact.point);
+        float impactSpeed = impactVelocity.magnitude;
+        if (impactSpeed < minimumSwingSpeed || impactSpeed <= Mathf.Epsilon)
             return;
 
-        hitDirection = (hitDirection.normalized + Vector3.up * upwardForce).normalized;
-        rb.AddForce(hitDirection * bat.SwingSpeed * powerMultiplier, ForceMode.Impulse);
+        Vector3 hitDirection = (impactVelocity.normalized + Vector3.up * upwardForce).normalized;
+        float contactPower = bat.GetContactPower(contact.point);
+        rb.AddForce(hitDirection * impactSpeed * powerMultiplier * contactPower, ForceMode.Impulse);
         hasBeenHit = true;
     }
 }

@@ -57,6 +57,8 @@ namespace XRMultiplayer
         /// The transform of this object.
         /// </summary>
         Transform m_Transform;
+        bool m_Initialized;
+        bool m_PendingDisplay;
 
         ///<inheritdoc/>
         private void Awake()
@@ -64,6 +66,8 @@ namespace XRMultiplayer
             if (Instance != null)
             {
                 Utils.Log("Instance is not null for PlayerHudNotification.", 2);
+                // 重複した通知UIは背景だけ残さず、表示ごと隠します。
+                gameObject.SetActive(false);
                 enabled = false;
                 return;
             }
@@ -87,8 +91,22 @@ namespace XRMultiplayer
             if (m_CanvasGroup == null)
                 m_CanvasGroup = GetComponentInChildren<CanvasGroup>();
 
+            if (m_CanvasGroup == null || m_LayoutGroupTransform == null || m_Text == null)
+            {
+                enabled = false;
+                return;
+            }
+
+            m_Initialized = true;
+            if (!m_PendingDisplay)
+            {
+                m_CanvasGroup.alpha = 0.0f;
+                m_LayoutGroupTransform.gameObject.SetActive(false);
+                return;
+            }
+
             m_CanvasGroup.alpha = 0.0f;
-            m_LayoutGroupTransform.gameObject.SetActive(false);
+            StartDisplay();
         }
 
         [ContextMenu("Show Text Test")]
@@ -102,16 +120,34 @@ namespace XRMultiplayer
         /// </summary>
         public void ShowText(string textToShow, float displayTime = 3.0f)
         {
+            if (string.IsNullOrWhiteSpace(textToShow) || m_Text == null || m_LayoutGroupTransform == null)
+                return;
+
             m_DisplayTime = displayTime;
             m_Text.text = textToShow;
-            m_LayoutGroupTransform.gameObject.SetActive(true);
+            m_PendingDisplay = true;
+
+            if (!m_Initialized)
+                return;
+
             StopAllCoroutines();
+            StartDisplay();
+        }
+
+        void StartDisplay()
+        {
+            m_LayoutGroupTransform.gameObject.SetActive(true);
+            Canvas.ForceUpdateCanvases();
+            m_Text.ForceMeshUpdate(true, true);
             StartCoroutine(ShowRoutine());
         }
 
         /// <inheritdoc/>
         private void LateUpdate()
         {
+            if (m_Camera == null || m_Transform == null)
+                return;
+
             m_Transform.position = m_Camera.transform.position;
 
             Quaternion lookRot = Quaternion.LookRotation(m_Camera.transform.forward);
@@ -166,6 +202,7 @@ namespace XRMultiplayer
                 yield return null;
             }
             m_LayoutGroupTransform.gameObject.SetActive(false);
+            m_PendingDisplay = false;
         }
     }
 }

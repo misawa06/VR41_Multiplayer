@@ -12,19 +12,25 @@ public class BatHandAttachment : NetworkBehaviour
     bool useRightHand;
     XRINetworkPlayer batter;
     Rigidbody batRigidbody;
+    XRGrabInteractable grabInteractable;
 
     void Awake()
     {
         batRigidbody = GetComponent<Rigidbody>();
-        XRGrabInteractable grabInteractable = GetComponent<XRGrabInteractable>();
+        grabInteractable = GetComponent<XRGrabInteractable>();
         if (grabInteractable != null)
+        {
+            grabInteractable.selectMode = UnityEngine.XR.Interaction.Toolkit.Interactables.InteractableSelectMode.Multiple;
             grabInteractable.enabled = false;
+        }
     }
 
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
         ResolveBatter();
+        if (grabInteractable != null)
+            grabInteractable.enabled = IsOwner;
     }
 
     /// <summary>左右の手の選択を参加中の全クライアントへ通知します。</summary>
@@ -61,6 +67,10 @@ public class BatHandAttachment : NetworkBehaviour
 
         Transform hand = useRightHand ? batter.rightHand : batter.leftHand;
         if (hand == null)
+            return;
+
+        // XR Grab中は指定手への自動追従を止め、もう一方の手で持ち替えられるようにします。
+        if (IsOwner && grabInteractable != null && grabInteractable.enabled && grabInteractable.isSelected)
             return;
 
         transform.SetPositionAndRotation(
