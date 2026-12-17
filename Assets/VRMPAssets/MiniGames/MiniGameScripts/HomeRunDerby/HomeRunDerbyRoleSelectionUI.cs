@@ -1,6 +1,7 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using XRMultiplayer;
 
 namespace XRMultiplayer.MiniGames
 {
@@ -42,6 +43,7 @@ namespace XRMultiplayer.MiniGames
             button.navigation = new Navigation { mode = Navigation.Mode.None };
             button.onClick.AddListener(() =>
             {
+                SoundManager.PlaySfx(role == 2 ? SoundEffect.UICancel : SoundEffect.UIConfirm);
                 if (role != 2 && manager != null)
                     manager.RequestDerbyRole(role);
                 Destroy(gameObject);

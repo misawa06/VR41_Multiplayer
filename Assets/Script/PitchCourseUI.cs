@@ -24,8 +24,12 @@ public class PitchCourseUI : MonoBehaviour
     void Start()
     {
         courseCanvas = GetComponent<Canvas>();
-        if (GetComponent<TrackedDeviceGraphicRaycaster>() == null)
-            gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
+        TrackedDeviceGraphicRaycaster trackedRaycaster = GetComponent<TrackedDeviceGraphicRaycaster>();
+        if (trackedRaycaster == null)
+            trackedRaycaster = gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
+
+        // コースUIは配置角度が変わってもVRコントローラーから選択できるようにします。
+        trackedRaycaster.ignoreReversedGraphics = false;
 
         if (pitcherController == null)
             pitcherController = FindAnyObjectByType<PitcherController>();
@@ -43,7 +47,11 @@ public class PitchCourseUI : MonoBehaviour
                     continue;
 
                 int index = i;
-                courseButtonActions[i] = () => SelectCourse(index);
+                courseButtonActions[i] = () =>
+                {
+                    SoundManager.PlaySfx(SoundEffect.UIConfirm);
+                    SelectCourse(index);
+                };
                 couseButtons[i].onClick.AddListener(courseButtonActions[i]);
             }
         }

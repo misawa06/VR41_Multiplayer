@@ -1,5 +1,6 @@
 using Unity.Netcode;
 using UnityEngine;
+using XRMultiplayer;
 using UnityEngine.Serialization;
 
 namespace XRMultiplayer.MiniGames
@@ -20,6 +21,7 @@ namespace XRMultiplayer.MiniGames
         [SerializeField] GameObject pitcherVisualPrefab;
         [SerializeField] Transform pitcherSpawnAnchor;
         bool wasNearRoleEntry;
+        bool wasInsideDerbyArea;
         [SerializeField] GameObject roleSelectionPrefab;
 
         void Awake()
@@ -40,6 +42,7 @@ namespace XRMultiplayer.MiniGames
         void Update()
         {
             UpdateBaseballCanvasVisibility();
+            UpdateAreaBgm();
 
             if (miniGameManager == null || miniGameManager.currentNetworkedGameState == MiniGameManager.GameState.PostGame || miniGameManager.HasLocalDerbyRole || miniGameManager.LocalPlayerInGame)
             {
@@ -76,6 +79,31 @@ namespace XRMultiplayer.MiniGames
                 OpenRoleSelection(miniGameManager, null);
 
             wasNearRoleEntry = nearRoleEntry;
+        }
+
+        void UpdateAreaBgm()
+        {
+            if (roleSelectionEntryPoint == null)
+                return;
+
+            if (localCamera == null)
+                localCamera = Camera.main;
+            if (localCamera == null)
+                return;
+
+            Vector3 cameraPosition = localCamera.transform.position;
+            Vector3 entryPosition = roleSelectionEntryPoint.position;
+            cameraPosition.y = 0f;
+            entryPosition.y = 0f;
+            bool insideDerbyArea = (cameraPosition - entryPosition).sqrMagnitude <=
+                                   hideBaseballCanvasRadius * hideBaseballCanvasRadius;
+
+            if (insideDerbyArea && !wasInsideDerbyArea)
+                SoundManager.PlayMainBgm();
+            else if (!insideDerbyArea && wasInsideDerbyArea)
+                SoundManager.StopBgm();
+
+            wasInsideDerbyArea = insideDerbyArea;
         }
 
         void CacheBaseballVariantCanvases()
@@ -303,6 +331,9 @@ namespace XRMultiplayer.MiniGames
 
         void OnDestroy()
         {
+            if (wasInsideDerbyArea)
+                SoundManager.StopBgm();
+
             CloseRoleSelection();
             if (baseballVariantCanvases != null && baseballVariantCanvasInitialStates != null)
             {
